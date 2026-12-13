@@ -56,6 +56,12 @@ export const RATE_RULES = {
   signupTaken: { bucket: "signup-taken", limit: 10, windowMs: 60 * MIN },
   /** Receive codes a card may ask for per hour. */
   receiveCode: { bucket: "receive-code", limit: 10, windowMs: 60 * MIN },
+  /** Wi-Fi portal PIN attempts per client (router + MAC). Own buckets: never shared with the app's pin-ip / pin-value. */
+  wifiPinClient: { bucket: "wifi-pin-client", limit: 8, windowMs: 10 * MIN },
+  /** Wi-Fi portal attempts at one PIN value from anywhere. */
+  wifiPinValue: { bucket: "wifi-pin-value", limit: 30, windowMs: 10 * MIN },
+  /** Wi-Fi portal attempts per store: a whole branch shares few public addresses. */
+  wifiPinStore: { bucket: "wifi-pin-store", limit: 150, windowMs: 10 * MIN },
 } satisfies Record<string, RateRule>;
 
 export type WindowState = { count: number; windowStartMs: number };
