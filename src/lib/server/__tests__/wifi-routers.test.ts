@@ -10,9 +10,13 @@ import {
 } from "@/lib/server/wifi-routers";
 
 const docs = new Map<string, any>();
+const reads: string[] = [];
 const db = {
   doc: (path: string) => ({
-    get: async () => ({ exists: docs.has(path), data: () => docs.get(path) }),
+    get: async () => {
+      reads.push(path);
+      return { exists: docs.has(path), data: () => docs.get(path) };
+    },
     set: async (d: any) => {
       docs.set(path, d);
     },
@@ -59,6 +63,22 @@ describe("loadRouter", () => {
   it("returns the stored record", async () => {
     docs.set("wifiRouters/gw1", router);
     expect(await loadRouter(db, "gw1")).toEqual(router);
+  });
+  it.each([
+    ["missing faskey and sweepSecret", { gatewayName: "gw1", storeId: "s1" }],
+    ["empty faskey", { ...router, faskey: "" }],
+    ["non-string sweepSecret", { ...router, sweepSecret: 123 }],
+    ["empty storeId", { ...router, storeId: "" }],
+    ["different stored gatewayName", { ...router, gatewayName: "other" }],
+  ])("returns null for a half-filled doc: %s", async (_label, doc) => {
+    docs.set("wifiRouters/gw1", doc);
+    expect(await loadRouter(db, "gw1")).toBeNull();
+  });
+  it.each(["a/b", ""])("returns null for bad name %j without reading Firestore", async (name) => {
+    docs.set("wifiRouters/a/b", router);
+    reads.length = 0;
+    expect(await loadRouter(db, name)).toBeNull();
+    expect(reads).toEqual([]);
   });
 });
 

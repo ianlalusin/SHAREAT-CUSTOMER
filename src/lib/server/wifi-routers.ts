@@ -17,8 +17,14 @@ export type Grant = {
 };
 
 export async function loadRouter(db: Firestore, gatewayName: string): Promise<RouterRecord | null> {
+  // The name comes from router query params and goes into a Firestore path.
+  if (!gatewayName || gatewayName.includes("/")) return null;
   const snap = await db.doc(`wifiRouters/${gatewayName}`).get();
-  return snap.exists ? (snap.data() as RouterRecord) : null;
+  if (!snap.exists) return null;
+  const d = snap.data();
+  const ok = (v: unknown) => typeof v === "string" && v !== "";
+  if (!d || d.gatewayName !== gatewayName || !ok(d.storeId) || !ok(d.faskey) || !ok(d.sweepSecret)) return null;
+  return { gatewayName: d.gatewayName, storeId: d.storeId, faskey: d.faskey, sweepSecret: d.sweepSecret };
 }
 
 /** Hashed so the raw MAC address is never stored. */
