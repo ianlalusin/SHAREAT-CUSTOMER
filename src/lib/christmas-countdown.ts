@@ -22,7 +22,11 @@ export function getChristmasCountdown(now: number = Date.now()): ChristmasCountd
   return { days, hours, minutes, seconds, isPast: false };
 }
 
-/** Customer-facing routes get the Christmas theme; internal staff tools do not. */
+/**
+ * Customer-facing routes get the Christmas theme; internal staff tools do not.
+ * /wifi is the guest Wi-Fi login: it opens in a phone's captive-portal mini
+ * browser, so it stays plain (no music, no animation, nothing to go wrong).
+ */
 export function isCustomerFacingRoute(pathname: string): boolean {
-  return !pathname.startsWith("/admin") && !pathname.startsWith("/manager");
+  return !/^\/(admin|manager|wifi)(\/|$)/.test(pathname);
 }
