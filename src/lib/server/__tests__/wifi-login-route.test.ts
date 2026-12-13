@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   record: vi.fn(async (_db: any, _hits: any[]) => {}),
   claim: vi.fn(),
   errors: [] as any[][],
+  failGet: new Set<string>(),
 }));
 
 vi.mock("@/lib/firebase/admin", () => ({
@@ -18,7 +19,10 @@ vi.mock("@/lib/firebase/admin", () => ({
   },
   getAdminDb: () => ({
     doc: (path: string) => ({
-      get: async () => ({ exists: h.docs.has(path), data: () => h.docs.get(path) }),
+      get: async () => {
+        if (h.failGet.has(path)) throw new Error("UNAVAILABLE");
+        return { exists: h.docs.has(path), data: () => h.docs.get(path) };
+      },
       set: async (d: any) => {
         h.docs.set(path, d);
       },
@@ -56,6 +60,7 @@ beforeEach(() => {
   h.record.mockClear();
   h.claim.mockClear();
   h.errors = [];
+  h.failGet.clear();
   vi.spyOn(console, "error").mockImplementation((...a: any[]) => void h.errors.push(a));
   h.docs.set("wifiRouters/shop1", { gatewayName: "shop1", storeId: "s1", faskey: FASKEY, sweepSecret: "sweep" });
   h.docs.set("pinRegistry/ABC123", { storeId: "s1", sessionId: "x1", status: "active", expiresAtMs: FAR });
@@ -99,6 +104,41 @@ describe("wifi login", () => {
     expect(h.record).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["AB/CD", "AB CD", "A.B", "ABC", "ABCDEFGHIJKLM", "AB-CD"])(
+    "malformed PIN %j gets the same 404, never reaches Firestore, and counts against the phone only",
+    async (pin) => {
+      const res = await login({ pin });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ ok: false, error: "Invalid or expired PIN." });
+      expect(grants()).toHaveLength(0);
+      expect(h.record).toHaveBeenCalledTimes(1);
+      const hits = h.record.mock.calls[0][1] as any[];
+      expect(hits.map(([r]) => r.bucket)).toEqual(["wifi-pin-client"]);
+      expect(hits[0][1]).toBe("shop1:aa:bb:cc:dd:ee:ff");
+    },
+  );
+
+  it("a real POS-style PIN (digits and letters) passes the format check", async () => {
+    h.docs.set("pinRegistry/K7M2X9", { storeId: "s1", sessionId: "x1", status: "active", expiresAtMs: FAR });
+    expect((await login({ pin: "k7m2x9" })).status).toBe(200);
+  });
+
+  it("a storage error during the PIN check is a 500 and records no PIN failure", async () => {
+    h.failGet.add("stores/s1/activeSessions/x1");
+    const res = await login();
+    expect(res.status).toBe(500);
+    expect((await res.json()).ok).toBe(false);
+    expect(h.record).not.toHaveBeenCalled();
+    expect(grants()).toHaveLength(0);
+    expect(h.errors).toHaveLength(1);
+  });
+
+  it("a closed table session is still the ordinary 404 and does record a failure", async () => {
+    h.docs.set("stores/s1/activeSessions/x1", { customerAccessEnabled: false, customerAccessExpiresAtMs: FAR });
+    expect((await login()).status).toBe(404);
+    expect(h.record).toHaveBeenCalledTimes(1);
+  });
+
   it("an expired PIN is the same 404", async () => {
     h.docs.set("pinRegistry/OLD111", { storeId: "s1", sessionId: "x1", status: "active", expiresAtMs: Date.now() - 1 });
     const res = await login({ pin: "OLD111" });
@@ -129,6 +169,8 @@ describe("wifi login", () => {
     ["garbage fas", { fas: "!!not base64!!" }],
     ["fas missing fields", { fas: b64("clientip=1.2.3.4") }],
     ["unknown gateway", { fas: b64(fasText("hid1", "AA:BB:CC:DD:EE:FF", "ghost")) }],
+    ["gateway name '..'", { fas: b64(fasText("hid1", "AA:BB:CC:DD:EE:FF", "..")) }],
+    ["gateway name too long", { fas: b64(fasText("hid1", "AA:BB:CC:DD:EE:FF", "g".repeat(65))) }],
     ["gateway name with a slash", { fas: b64(fasText("hid1", "AA:BB:CC:DD:EE:FF", "a/b")) }],
     ["bad client mac", { fas: b64(fasText("hid1", "not-a-mac")) }],
     ["gateway outside the router LAN", { fas: b64(fasText("hid1", "AA:BB:CC:DD:EE:FF", "shop1", "evil.example.com")) }],

@@ -60,6 +60,11 @@ describe("loadRouter", () => {
   it("returns null for a missing router", async () => {
     expect(await loadRouter(db, "nope")).toBeNull();
   });
+  it("accepts names of letters, digits, _ and - up to 64 chars", async () => {
+    const name = `Gw_1-${"x".repeat(59)}`;
+    docs.set(`wifiRouters/${name}`, { ...router, gatewayName: name });
+    expect(await loadRouter(db, name)).toMatchObject({ gatewayName: name });
+  });
   it("returns the stored record", async () => {
     docs.set("wifiRouters/gw1", router);
     expect(await loadRouter(db, "gw1")).toEqual(router);
@@ -74,7 +79,7 @@ describe("loadRouter", () => {
     docs.set("wifiRouters/gw1", doc);
     expect(await loadRouter(db, "gw1")).toBeNull();
   });
-  it.each(["a/b", ""])("returns null for bad name %j without reading Firestore", async (name) => {
+  it.each(["a/b", "", "..", ".", "a.b", "a b", "x".repeat(65)])("returns null for bad name %j without reading Firestore", async (name) => {
     docs.set("wifiRouters/a/b", router);
     reads.length = 0;
     expect(await loadRouter(db, name)).toBeNull();

@@ -16,9 +16,12 @@ export type Grant = {
   createdAtMs: number;
 };
 
+/** Router names go into a Firestore path, so only plain characters are allowed (no "." or "/"). */
+export const GATEWAY_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
 export async function loadRouter(db: Firestore, gatewayName: string): Promise<RouterRecord | null> {
   // The name comes from router query params and goes into a Firestore path.
-  if (!gatewayName || gatewayName.includes("/")) return null;
+  if (!GATEWAY_NAME_RE.test(gatewayName)) return null;
   const snap = await db.doc(`wifiRouters/${gatewayName}`).get();
   if (!snap.exists) return null;
   const d = snap.data();

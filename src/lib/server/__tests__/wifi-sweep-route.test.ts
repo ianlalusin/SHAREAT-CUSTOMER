@@ -93,6 +93,12 @@ describe("wifi sweep", () => {
     expect(grantReads()).toEqual([]);
   });
 
+  it.each(["..", "a/b", "a.b", "x".repeat(65)])("gateway name %j is 401 without touching Firestore", async (gw) => {
+    const res = await sweep([MAC1], { gatewayName: gw });
+    expect(res.status).toBe(401);
+    expect(h.reads).toEqual([]);
+  });
+
   it("an empty list is {deauth: []}, but still needs the secret", async () => {
     const res = await sweep([]);
     expect(res.status).toBe(200);

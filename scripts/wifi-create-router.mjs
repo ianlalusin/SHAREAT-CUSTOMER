@@ -7,8 +7,8 @@ const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
 const [storeId, gatewayName, ...extra] = argv.filter((a) => a !== "--dry-run");
 
-if (!storeId || !gatewayName || extra.length || !/^[A-Za-z0-9_-]+$/.test(storeId) || !/^[a-z0-9-]{3,40}$/.test(gatewayName)) {
-  console.error("usage: node scripts/wifi-create-router.mjs <storeId: A-Za-z0-9_-> <gatewayName: ^[a-z0-9-]{3,40}$> [--dry-run]");
+if (!storeId || !gatewayName || extra.length || !/^[A-Za-z0-9_-]{1,64}$/.test(storeId) || !/^[a-z0-9-]{3,40}$/.test(gatewayName)) {
+  console.error("usage: node scripts/wifi-create-router.mjs <storeId: A-Za-z0-9_-> <gatewayName: ^[a-z0-9-]{3,40}$ (subset of ^[A-Za-z0-9_-]{1,64}$)> [--dry-run]");
   process.exit(2);
 }
 
