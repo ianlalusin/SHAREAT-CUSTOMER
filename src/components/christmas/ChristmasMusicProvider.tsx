@@ -10,11 +10,16 @@ const MUTE_KEY = "christmasMusicMuted";
 
 function pickTrack(): string {
   if (typeof window === "undefined") return TRACKS[0];
-  const cached = window.sessionStorage.getItem(SESSION_KEY);
-  if (cached && TRACKS.includes(cached)) return cached;
-  const choice = TRACKS[Math.random() < 0.5 ? 0 : 1];
-  window.sessionStorage.setItem(SESSION_KEY, choice);
-  return choice;
+  // Storage can throw (private mode, captive-portal mini browsers): never let that blank a page.
+  try {
+    const cached = window.sessionStorage.getItem(SESSION_KEY);
+    if (cached && TRACKS.includes(cached)) return cached;
+    const choice = TRACKS[Math.random() < 0.5 ? 0 : 1];
+    window.sessionStorage.setItem(SESSION_KEY, choice);
+    return choice;
+  } catch {
+    return TRACKS[0];
+  }
 }
 
 const ChristmasMusicContext = createContext<{ muted: boolean; toggle: () => void } | null>(null);
@@ -39,8 +44,12 @@ export function ChristmasMusicProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     setTrack(pickTrack());
-    const storedMute = window.localStorage.getItem(MUTE_KEY);
-    setMuted(storedMute === null ? true : storedMute === "true");
+    try {
+      const storedMute = window.localStorage.getItem(MUTE_KEY);
+      setMuted(storedMute === null ? true : storedMute === "true");
+    } catch {
+      // keep the default (muted)
+    }
   }, []);
 
   useEffect(() => {
@@ -66,7 +75,11 @@ export function ChristmasMusicProvider({ children }: { children: React.ReactNode
   const toggle = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
-      window.localStorage.setItem(MUTE_KEY, String(next));
+      try {
+        window.localStorage.setItem(MUTE_KEY, String(next));
+      } catch {
+        // not persisted; the toggle still works for this visit
+      }
       return next;
     });
   }, []);
