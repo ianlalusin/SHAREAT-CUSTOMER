@@ -6,10 +6,12 @@ import { RATE_RULES } from "@/lib/server/rate-limit";
 // Read-only fake: only doc().get() exists, so any write attempt throws and fails the test.
 const docs = new Map<string, any>();
 const reads: string[] = [];
+let failPath: string | null = null;
 const db = {
   doc: (path: string) => ({
     get: async () => {
       reads.push(path);
+      if (path === failPath) throw new Error("UNAVAILABLE: firestore down");
       return { exists: docs.has(path), data: () => docs.get(path) };
     },
   }),
@@ -32,6 +34,7 @@ const check = (pin = "AB12", storeId = "s1") => checkWifiPin(db, { pin, storeId,
 beforeEach(() => {
   docs.clear();
   reads.length = 0;
+  failPath = null;
 });
 
 describe("checkWifiPin", () => {
@@ -93,6 +96,12 @@ describe("checkWifiPin", () => {
   it("session access disabled -> expired", async () => {
     seed({ session: { customerAccessEnabled: false } });
     expect(await check()).toEqual({ ok: false, reason: "expired" });
+  });
+
+  it("a storage error reading the session propagates instead of looking like a wrong PIN", async () => {
+    seed();
+    failPath = "stores/s1/activeSessions/sess1";
+    await expect(check()).rejects.toThrow("UNAVAILABLE");
   });
 
   it("session access expired -> expired", async () => {

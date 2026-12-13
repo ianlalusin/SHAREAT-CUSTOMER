@@ -32,7 +32,10 @@ export async function checkWifiPin(
   try {
     const s = await loadAndValidateSessionAccess(db, storeId, sessionId);
     return { ok: true, sessionId, sessionExpiresAtMs: s.customerAccessExpiresAtMs };
-  } catch {
-    return { ok: false, reason: "expired" };
+  } catch (e) {
+    // Only "session missing/closed/expired" counts as a bad PIN; an outage must surface as an error.
+    const status = (e as { httpStatus?: number } | null)?.httpStatus;
+    if (status === 404 || status === 403) return { ok: false, reason: "expired" };
+    throw e;
   }
 }
