@@ -7,12 +7,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+const SERVER_ERROR = "Something went wrong, please try again. / May nangyaring mali, pakisubukan ulit.";
 const INVALID_LINK = "Wi-Fi login link is invalid. Please disconnect and reconnect to the Wi-Fi.";
 
 export function WifiLoginForm({ fas }: { fas: string }) {
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [continueUrl, setContinueUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(fas ? null : INVALID_LINK);
 
   const onSubmit = async (e: FormEvent) => {
@@ -29,12 +31,14 @@ export function WifiLoginForm({ fas }: { fas: string }) {
       const json = await res.json().catch(() => null);
       if (res.ok && json?.ok && typeof json.redirectUrl === "string") {
         setConnecting(true);
+        setContinueUrl(json.redirectUrl); // some captive-portal browsers block scripted redirects
         window.location.assign(json.redirectUrl);
         return;
       }
       setError(
         res.status === 404 ? "Invalid or expired PIN."
         : res.status === 429 ? "Too many tries. Please wait a few minutes."
+        : res.status >= 500 ? SERVER_ERROR
         : INVALID_LINK
       );
     } catch {
@@ -75,6 +79,13 @@ export function WifiLoginForm({ fas }: { fas: string }) {
               </div>
 
               {error && <p role="alert" className="text-sm text-destructive text-center">{error}</p>}
+
+              {continueUrl && (
+                <p className="text-sm text-center">
+                  <a href={continueUrl} className="font-semibold text-primary underline">Tap here to continue</a>
+                  <span className="block text-muted-foreground">I-tap dito para magpatuloy</span>
+                </p>
+              )}
 
               <Button
                 type="submit"
