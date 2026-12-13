@@ -31,7 +31,7 @@ describe("parseFasParam", () => {
   });
 
   it("returns null when any field is missing", () => {
-    for (const key of ["clientip", "clientmac", "gatewayname", "hid", "gatewayaddress", "authdir", "originurl"]) {
+    for (const key of ["clientip", "clientmac", "gatewayname", "hid", "gatewayaddress", "originurl"]) {
       const without = RAW.split(", ").filter((p) => !p.startsWith(key + "=")).join(", ");
       expect(parseFasParam(b64(without)), key).toBeNull();
     }
@@ -71,6 +71,24 @@ describe("buildAuthUrl", () => {
   it("omits redir when originurl is not http(s)", () => {
     expect(buildAuthUrl({ ...client, originurl: "javascript:alert(1)" }, "T")).toBe(
       "http://10.77.1.1:2050/opennds_auth/?tok=T",
+    );
+  });
+});
+
+describe("a real openNDS 10.3.1 fas blob (captured on the TEST router)", () => {
+  const real =
+    "hid=297fb247ef72cd263f09c8f32ac2ededb9c026fde6798e93ec44bb9a2e93f386, clientip=10.77.1.139, clientmac=60:ff:9e:63:28:37, client_type=cpd_can, cpi_query=, gatewayname=shareat-test, gatewayurl=http%3a%2f%2fstatus.client, version=10.3.1, gatewayaddress=10.77.1.1:2050, gatewaymac=ced81f17c182, originurl=http%3a%2f%2fdetectportal.brave-http-only.com%2f, clientif=phy0-ap1, themespec=, (null)(null)(null)(null)";
+  it("parses, defaulting authdir to opennds_auth", () => {
+    const c = parseFasParam(Buffer.from(real).toString("base64"));
+    expect(c).toMatchObject({
+      gatewayname: "shareat-test",
+      clientmac: "60:ff:9e:63:28:37",
+      gatewayaddress: "10.77.1.1:2050",
+      authdir: "opennds_auth",
+      originurl: "http://detectportal.brave-http-only.com/",
+    });
+    expect(buildAuthUrl(c!, "T")).toBe(
+      "http://10.77.1.1:2050/opennds_auth/?tok=T&redir=http%3A%2F%2Fdetectportal.brave-http-only.com%2F",
     );
   });
 });

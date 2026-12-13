@@ -21,6 +21,8 @@ export function parseFasParam(b64: string): FasClient | null {
     if (i > 0) kv[part.slice(0, i)] = part.slice(i + 1);
   }
   kv.hid ||= kv.client_hid;
+  // openNDS 10.3.1 does not send authdir in the fas blob (seen on a real router); its auth path is the default.
+  kv.authdir ||= "opennds_auth";
   if (FIELDS.some((f) => !kv[f])) return null;
   try {
     kv.originurl = decodeURIComponent(kv.originurl);
