@@ -12,19 +12,30 @@ if (!storeId || !gatewayName || extra.length || !/^[A-Za-z0-9_-]+$/.test(storeId
   process.exit(2);
 }
 
+// Same project the app uses (src/lib/firebase/admin.ts), so loadRouter finds the record.
+const projectId = process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || "shareat-hub-v2";
+console.error(`Firebase project: ${projectId}`);
+
 if (dryRun) {
   console.log(`DRY RUN: would create wifiRouters/${gatewayName} for store ${storeId}`);
   process.exit(0);
 }
 
-const { initializeApp, applicationDefault } = await import("firebase-admin/app");
+const { initializeApp, applicationDefault, cert } = await import("firebase-admin/app");
 const { getFirestore } = await import("firebase-admin/firestore");
 
-const rc = JSON.parse(readFileSync(new URL("../.firebaserc", import.meta.url), "utf8"));
-const projectId = rc.projects?.default;
-if (!projectId) {
-  console.error("No projects.default in .firebaserc");
-  process.exit(1);
+// Same order as loadCredential() in src/lib/firebase/admin.ts. Never echo key contents or paths.
+const CRED_HINT = "No usable credentials: set SERVICE_ACCOUNT_KEY_JSON or SERVICE_ACCOUNT_KEY_PATH / FIREBASE_ADMIN_SA_PATH, or run: gcloud auth application-default login";
+function loadCredential() {
+  try {
+    if (process.env.SERVICE_ACCOUNT_KEY_JSON) return cert(JSON.parse(process.env.SERVICE_ACCOUNT_KEY_JSON));
+    const saPath = process.env.SERVICE_ACCOUNT_KEY_PATH || process.env.FIREBASE_ADMIN_SA_PATH;
+    if (saPath) return cert(JSON.parse(readFileSync(saPath, "utf8")));
+    return applicationDefault();
+  } catch {
+    console.error(CRED_HINT);
+    process.exit(4);
+  }
 }
 
 // Same generator as generateRouterSecrets() in src/lib/server/wifi-routers.ts.
@@ -32,7 +43,7 @@ const faskey = randomBytes(16).toString("hex");
 const sweepSecret = randomBytes(16).toString("hex");
 
 try {
-  initializeApp({ credential: applicationDefault(), projectId });
+  initializeApp({ credential: loadCredential(), projectId });
   // create() fails if the doc exists, so an existing router is never overwritten.
   await getFirestore().doc(`wifiRouters/${gatewayName}`).create({ gatewayName, storeId, faskey, sweepSecret, createdAtMs: Date.now() });
 } catch (e) {
@@ -42,7 +53,7 @@ try {
     process.exit(3);
   }
   if (/default credentials|Could not load/i.test(msg)) {
-    console.error("run: gcloud auth application-default login");
+    console.error(CRED_HINT);
     process.exit(4);
   }
   console.error(`Failed: ${msg}`);
