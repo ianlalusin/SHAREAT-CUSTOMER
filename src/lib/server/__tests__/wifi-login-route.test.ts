@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   gate: { ok: true } as any,
   storeGate: { ok: true } as any,
   checks: [] as any[][],
-  record: vi.fn(async (_db: any, _hits: any[]) => {}),
+  record: vi.fn(async (...args: unknown[]) => { void args; }),
   claim: vi.fn(),
   errors: [] as any[][],
   failGet: new Set<string>(),
@@ -112,7 +112,7 @@ describe("wifi login", () => {
       expect(await res.json()).toEqual({ ok: false, error: "Invalid or expired PIN." });
       expect(grants()).toHaveLength(0);
       expect(h.record).toHaveBeenCalledTimes(1);
-      const hits = h.record.mock.calls[0][1] as any[];
+      const hits = h.record.mock.calls[0][1] as Array<[{ bucket: string }, string]>;
       expect(hits.map(([r]) => r.bucket)).toEqual(["wifi-pin-client"]);
       expect(hits[0][1]).toBe("shop1:aa:bb:cc:dd:ee:ff");
     },
@@ -150,7 +150,7 @@ describe("wifi login", () => {
   it("a wrong PIN records a failure against exactly the three wifi buckets, keyed by router, phone and PIN", async () => {
     await login({ pin: "nope99" });
     expect(h.record).toHaveBeenCalledTimes(1);
-    const hits = h.record.mock.calls[0][1] as any[];
+    const hits = h.record.mock.calls[0][1] as Array<[{ bucket: string }, string]>;
     expect(hits.map(([r]) => r.bucket)).toEqual(["wifi-pin-client", "wifi-pin-value", "wifi-pin-store"]);
     expect(hits.map(([, k]) => k)).toEqual(["shop1:aa:bb:cc:dd:ee:ff", "shop1:NOPE99", "shop1"]);
     // the gate checks the same hits before the PIN is read

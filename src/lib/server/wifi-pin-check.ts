@@ -20,7 +20,7 @@ export async function checkWifiPin(
   const snap = await db.doc(`pinRegistry/${pin}`).get();
   if (!snap.exists) return { ok: false, reason: "invalid" };
 
-  const d = snap.data() as Record<string, any>;
+  const d = snap.data() as Record<string, unknown>;
   const storeId = String(d.storeId || "");
   const sessionId = String(d.sessionId || "");
   if (!storeId || !sessionId || d.status !== "active") return { ok: false, reason: "invalid" };
