@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAuth, onAuthStateChanged, signOut } from "firebase/auth";
-import { Camera, Eye, Gamepad2, KeyRound, LayoutGrid, LogOut, Megaphone, MessageSquare, ShieldCheck, Tv } from "lucide-react";
+import { Camera, Eye, Gamepad2, KeyRound, LayoutGrid, LogOut, Megaphone, MessageSquare, ShieldCheck, Tv, Wifi } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ const TILES = [
   { href: "/admin/capture-share", label: "Guest photos", icon: Camera },
   { href: "/admin/categories", label: "Categories", icon: LayoutGrid },
   { href: "/admin/privacy-cleanup", label: "Privacy cleanup", icon: ShieldCheck },
+  { href: "/admin/wifi", label: "Wi-Fi monitor", icon: Wifi },
 ];
 
 export default function AdminHomePage() {
