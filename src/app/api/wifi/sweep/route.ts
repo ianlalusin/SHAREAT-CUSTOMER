@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { grantId, loadRouter, type Grant } from "@/lib/server/wifi-routers";
 import { decideGrant, type GrantSession } from "@/lib/server/wifi-grant-decision";
+import { buildStatus } from "@/lib/server/wifi-status";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,7 @@ function secretMatches(header: string | null, secret: string): boolean {
 
 /** The router cron posts the phones it has online; the answer is the ones to de-authorise. */
 export async function POST(req: Request) {
-  let body: { gatewayName?: unknown; macs?: unknown };
+  let body: { gatewayName?: unknown; macs?: unknown; stats?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -39,7 +40,20 @@ export async function POST(req: Request) {
   if (!router || !secretMatches(req.headers.get("authorization"), router.sweepSecret)) return unauthorized();
 
   const list = [...new Set((macs as string[]).map((m) => m.toLowerCase()))];
-  if (list.length === 0) return NextResponse.json({ deauth: [] });
+  const nowMs = Date.now();
+  // The monitor screen's data. Best effort: it must never change the answer the router gets.
+  const saveStatus = async (tableForMac: (mac: string) => string | null) => {
+    try {
+      const status = buildStatus(body.stats, nowMs, tableForMac);
+      if (status) await db.doc(`wifiRouters/${router.gatewayName}`).update({ status });
+    } catch (e) {
+      console.error("wifi status write failed", e instanceof Error ? e.message : "unknown");
+    }
+  };
+  if (list.length === 0) {
+    await saveStatus(() => null);
+    return NextResponse.json({ deauth: [] });
+  }
 
   const grantRefs = list.map((mac) => db.doc(`wifiGrants/${grantId(router.gatewayName, mac)}`));
   const grants = await Promise.all(grantRefs.map(async (r) => {
@@ -50,14 +64,19 @@ export async function POST(req: Request) {
   // One read per distinct table session, however many phones share it.
   const sessionIds = [...new Set(grants.flatMap((g) => (g ? [g.sessionId] : [])))];
   const sessions = new Map<string, GrantSession | null>();
+  const tables = new Map<string, string | null>();
   await Promise.all(sessionIds.map(async (id) => {
     const s = await db.doc(`stores/${router.storeId}/activeSessions/${id}`).get();
     const d = s.exists ? s.data() : null;
+    tables.set(id, d && typeof d.tableDisplayName === "string" && d.tableDisplayName ? d.tableDisplayName : null);
     sessions.set(id, d ? { enabled: d.customerAccessEnabled === true, expiresAtMs: typeof d.customerAccessExpiresAtMs === "number" ? d.customerAccessExpiresAtMs : 0 } : null);
   }));
 
-  const nowMs = Date.now();
   const decisions = grants.map((g) => decideGrant(g, g ? (sessions.get(g.sessionId) ?? null) : null, nowMs));
   await Promise.all(decisions.map((d, i) => (d.next ? grantRefs[i].update(d.next) : null)));
+  await saveStatus((mac) => {
+    const g = grants[list.indexOf(mac)];
+    return g ? (tables.get(g.sessionId) ?? null) : null;
+  });
   return NextResponse.json({ deauth: list.filter((_, i) => decisions[i].deauth) });
 }
