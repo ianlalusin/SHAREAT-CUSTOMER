@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,12 @@ export default function PinAccessPage() {
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+
+  // Prefill from the Wi-Fi portal link (?pin=ABC123); the diner still taps Enter Session.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("pin");
+    if (p) setPin(p.replace(/[^0-9A-Z]/gi, "").toUpperCase().slice(0, 6));
+  }, []);
 
   const handlePinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value.replace(/[^0-9A-Z]/gi, "").toUpperCase();
