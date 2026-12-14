@@ -208,3 +208,57 @@ describe("wifi sweep", () => {
     expect(JSON.stringify(h.errors)).not.toMatch(new RegExp(`${SECRET}|${MAC1}`, "i"));
   });
 });
+
+describe("wifi sweep status report (monitor)", () => {
+  const stats = (over: Record<string, unknown> = {}) => ({
+    uptimeSec: 100, openndsUp: true, internetOn: true, watchdogOff: false,
+    clients: [{ mac: MAC1, durationSec: 60, downKb: 5, upKb: 2 }], ...over,
+  });
+  const statusWrites = () => h.updates.filter(([p]) => p === "wifiRouters/shop1");
+
+  it("0 phones online still stores a fresh report and answers {deauth: []}", async () => {
+    const res = await sweep([], { stats: stats({ clients: [] }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deauth: [] });
+    const w = statusWrites();
+    expect(w).toHaveLength(1);
+    expect(w[0][1].status).toMatchObject({ openndsUp: true, internetOn: true, clients: [] });
+    expect(typeof w[0][1].status.lastReportAtMs).toBe("number");
+  });
+
+  it("stores the table name and short device id, and leaves the deauth answer alone", async () => {
+    seedGrant(MAC1);
+    h.docs.set(SESSION, { customerAccessEnabled: true, customerAccessExpiresAtMs: Date.now() + 600_000, tableDisplayName: "Table 3" });
+    const res = await sweep([MAC1], { stats: stats() });
+    expect(await res.json()).toEqual({ deauth: [] });
+    expect(statusWrites()[0][1].status.clients).toEqual([{ id: "ee01", table: "Table 3", connectedSec: 60, downKb: 5, upKb: 2 }]);
+    expect(JSON.stringify(statusWrites())).not.toContain(MAC1);
+  });
+
+  it("garbage stats: same answer as without stats, nothing stored", async () => {
+    seedGrant(MAC2, { endsAtMs: Date.now() - 1 });
+    const res = await sweep([MAC2], { stats: "garbage" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deauth: [MAC2] });
+    expect(statusWrites()).toEqual([]);
+  });
+
+  it("a failing status write does not change the answer", async () => {
+    seedGrant(MAC2, { endsAtMs: Date.now() - 1 });
+    const orig = h.docs.set.bind(h.docs);
+    const spy = vi.spyOn(h.docs, "set").mockImplementation((k: string, v: any) => {
+      if (k === "wifiRouters/shop1" && v?.status) throw new Error("boom");
+      return orig(k, v);
+    });
+    const res = await sweep([MAC2], { stats: stats({ clients: [] }) });
+    spy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deauth: [MAC2] });
+  });
+
+  it("a wrong secret stores nothing", async () => {
+    const res = await sweep([], { stats: stats() }, "Bearer nope");
+    expect(res.status).toBe(401);
+    expect(statusWrites()).toEqual([]);
+  });
+});
