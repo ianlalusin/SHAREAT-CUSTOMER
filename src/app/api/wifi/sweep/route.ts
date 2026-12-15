@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { grantId, loadRouter, type Grant } from "@/lib/server/wifi-routers";
 import { decideGrant, type GrantSession } from "@/lib/server/wifi-grant-decision";
 import { buildStatus } from "@/lib/server/wifi-status";
+import { recordUsage } from "@/lib/server/wifi-usage";
 
 export const runtime = "nodejs";
 
@@ -48,6 +49,12 @@ export async function POST(req: Request) {
       if (status) await db.doc(`wifiRouters/${router.gatewayName}`).update({ status });
     } catch (e) {
       console.error("wifi status write failed", e instanceof Error ? e.message : "unknown");
+    }
+    // The usage graphs' data, kept separately so one failing never blocks the other.
+    try {
+      await recordUsage(db, router, body.stats, nowMs, tableForMac);
+    } catch (e) {
+      console.error("wifi usage write failed", e instanceof Error ? e.message : "unknown");
     }
   };
   if (list.length === 0) {
