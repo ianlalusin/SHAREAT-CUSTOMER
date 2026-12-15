@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStaffSession } from "@/components/admin/useStaffSession";
+import { WifiUsage } from "@/components/admin/WifiUsage";
 import { routerHealth, type Health } from "@/lib/wifi-health";
 import type { WifiStatus } from "@/lib/server/wifi-status";
 
@@ -142,6 +143,7 @@ export default function AdminWifiPage() {
           </Card>
         );
       })}
+      {storeId && <WifiUsage storeId={storeId} />}
     </main>
   );
 }

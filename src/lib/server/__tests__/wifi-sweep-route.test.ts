@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   docs: new Map<string, any>(),
   reads: [] as string[],
   updates: [] as [string, any][],
+  sets: [] as [string, any][],
   errors: [] as any[][],
 }));
 
@@ -18,6 +19,9 @@ vi.mock("@/lib/firebase/admin", () => ({
       update: async (d: any) => {
         h.updates.push([path, d]);
         h.docs.set(path, { ...h.docs.get(path), ...d });
+      },
+      set: async (d: any) => {
+        h.sets.push([path, d]);
       },
     }),
   }),
@@ -61,6 +65,7 @@ beforeEach(() => {
   h.docs.clear();
   h.reads = [];
   h.updates = [];
+  h.sets = [];
   h.errors = [];
   vi.spyOn(console, "error").mockImplementation((...a: any[]) => void h.errors.push(a));
   vi.spyOn(console, "log").mockImplementation((...a: any[]) => void h.errors.push(a));
@@ -254,6 +259,28 @@ describe("wifi sweep status report (monitor)", () => {
     spy.mockRestore();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deauth: [MAC2] });
+  });
+
+  it("saves the connection for the usage graphs, with no MAC in it", async () => {
+    seedGrant(MAC1);
+    h.docs.set(SESSION, { customerAccessEnabled: true, customerAccessExpiresAtMs: Date.now() + 600_000, tableDisplayName: "Table 3" });
+    await sweep([MAC1], { stats: stats() });
+    const w = h.sets.filter(([p]) => p.startsWith("wifiUsage/s1_"));
+    expect(w).toHaveLength(1);
+    const sessions = Object.values(w[0][1].sessions) as any[];
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ d: 60, dn: 5, up: 2, t: "Table 3" });
+    expect(JSON.stringify(w)).not.toContain(MAC1);
+  });
+
+  it("a failing usage write does not change the answer or stop the status write", async () => {
+    seedGrant(MAC2, { endsAtMs: Date.now() - 1 });
+    const spy = vi.spyOn(h.sets, "push").mockImplementation(() => { throw new Error("boom"); });
+    const res = await sweep([MAC2], { stats: stats({ clients: [{ mac: MAC2, durationSec: 30, downKb: 1, upKb: 1 }] }) });
+    spy.mockRestore();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deauth: [MAC2] });
+    expect(statusWrites()).toHaveLength(1);
   });
 
   it("a wrong secret stores nothing", async () => {
